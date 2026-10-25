@@ -91,7 +91,9 @@ public class AuthorizationUser implements CurrentUser, Serializable {
         claims.put(ZekaClaims.TENANT_APP_ID, DEFAULT_ID);
         claims.put(ZekaClaims.SYSTEM_APP_ID, DEFAULT_ID);
         claims.put(ZekaClaims.CLIENT_TYPE, StringPool.EMPTY_JSON);
-        NOT_REQUIRED_ORIZATION = JwtUtils.generateToken(claims, "NO_SECITYKEY");
+        // JJWT 0.12 强制要求 HMAC-SHA 密钥 >= 256 bits, 原弱密钥会导致类初始化失败;
+        // 该 Token 仅作"无需授权"占位语义, 延长密钥不影响任何既有可用行为
+        NOT_REQUIRED_ORIZATION = JwtUtils.generateToken(claims, "NO_SECITYKEY_NO_SECITYKEY_NO_SECITYKEY");
     }
 
     /** 用户唯一标识 */
