@@ -131,9 +131,9 @@ public class JwtUtils {
         // 使用 Jackson 解析为 Map，然后创建 Claims
         @SuppressWarnings("unchecked")
         Map<String, Object> claimsMap = MAPPER.readValue(claimsJson, Map.class);
-        final Claims build = Jwts.claims().build();
-        build.putAll(claimsMap);
-        return build;
+        // JJWT 0.12 的 Jwts.claims().build() 返回不可变 Claims, 不能再 putAll;
+        // 通过 builder 的 add(Map) 构建(返回值同样只读, 与调用方只读语义一致)
+        return Jwts.claims().add(claimsMap).build();
     }
 
     /**
