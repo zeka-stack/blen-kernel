@@ -91,7 +91,8 @@ public class AuthorizationUser implements CurrentUser, Serializable {
         claims.put(ZekaClaims.TENANT_APP_ID, DEFAULT_ID);
         claims.put(ZekaClaims.SYSTEM_APP_ID, DEFAULT_ID);
         claims.put(ZekaClaims.CLIENT_TYPE, StringPool.EMPTY_JSON);
-        NOT_REQUIRED_ORIZATION = JwtUtils.generateToken(claims, "NO_SECITYKEY");
+        // 公开接口占位值不代表可信身份，也不应使用弱密钥阻断用户模型的类初始化。
+        NOT_REQUIRED_ORIZATION = io.jsonwebtoken.Jwts.builder().claims(claims).compact();
     }
 
     /** 用户唯一标识 */

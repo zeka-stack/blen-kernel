@@ -71,7 +71,7 @@ public class JwtUtils {
     /** Jackson 对象映射器，用于 JSON 序列化和反序列化 */
     public static final ObjectMapper MAPPER;
     /** 错误信息模板 */
-    private static final String ERROR_MESSAGE = "解析 token 失败: {}, token = [{}]";
+    private static final String ERROR_MESSAGE = "解析 token 失败: {}";
 
     static {
         MAPPER = Jsons.getCopyMapper();
@@ -118,7 +118,7 @@ public class JwtUtils {
     @SneakyThrows
     public static Claims getUnsignedClaims(String token) {
         // 分割 JWT token
-        String[] chunks = token.split("\\.");
+        String[] chunks = token.split("\\.", -1);
         if (chunks.length != 3) {
             throw new IllegalArgumentException("Invalid JWT token format");
         }
@@ -131,9 +131,7 @@ public class JwtUtils {
         // 使用 Jackson 解析为 Map，然后创建 Claims
         @SuppressWarnings("unchecked")
         Map<String, Object> claimsMap = MAPPER.readValue(claimsJson, Map.class);
-        final Claims build = Jwts.claims().build();
-        build.putAll(claimsMap);
-        return build;
+        return Jwts.claims().add(claimsMap).build();
     }
 
     /**
@@ -250,7 +248,7 @@ public class JwtUtils {
                 Claims claims = getUnsignedClaims(token);
                 return (String) claims.get(ZekaClaims.USER_NAME);
             } catch (Exception e) {
-                log.error(ERROR_MESSAGE, e.getMessage(), token);
+                log.error(ERROR_MESSAGE, e.getClass().getSimpleName());
             }
             return null;
         }
@@ -268,7 +266,7 @@ public class JwtUtils {
                 Claims claims = getUnsignedClaims(token);
                 return (String) claims.get(ZekaClaims.SYSTEM_APP_ID);
             } catch (Exception e) {
-                log.error(ERROR_MESSAGE, e.getMessage(), token);
+                log.error(ERROR_MESSAGE, e.getClass().getSimpleName());
             }
             return null;
         }
@@ -309,7 +307,7 @@ public class JwtUtils {
                 String userJson = (String) claims.get(ZekaClaims.USER);
                 return MAPPER.readValue(userJson, AuthorizationUser.class);
             } catch (Exception e) {
-                log.error(ERROR_MESSAGE, e.getMessage(), token);
+                log.error(ERROR_MESSAGE, e.getClass().getSimpleName());
             }
             return null;
         }
@@ -351,7 +349,7 @@ public class JwtUtils {
                 return MAPPER.convertValue(roles, new TypeReference<List<AuthorizationRole>>() {
                 });
             } catch (Exception e) {
-                log.error(ERROR_MESSAGE, e.getMessage(), token);
+                log.error(ERROR_MESSAGE, e.getClass().getSimpleName());
             }
             return null;
         }
@@ -389,7 +387,7 @@ public class JwtUtils {
                 Claims claims = getUnsignedClaims(token);
                 return (String) claims.get(ZekaClaims.CLIENT_ID);
             } catch (Exception e) {
-                log.error(ERROR_MESSAGE, e.getMessage(), token);
+                log.error(ERROR_MESSAGE, e.getClass().getSimpleName());
             }
             return null;
         }
@@ -427,7 +425,7 @@ public class JwtUtils {
                 Claims claims = getUnsignedClaims(token);
                 return ((Number) claims.get(ZekaClaims.TENANT_APP_ID)).longValue();
             } catch (Exception e) {
-                log.error(ERROR_MESSAGE, e.getMessage(), token);
+                log.error(ERROR_MESSAGE, e.getClass().getSimpleName());
             }
             return null;
         }
@@ -468,7 +466,7 @@ public class JwtUtils {
                 return MAPPER.convertValue(authorities, new TypeReference<List<String>>() {
                 });
             } catch (Exception e) {
-                log.error(ERROR_MESSAGE, e.getMessage(), token);
+                log.error(ERROR_MESSAGE, e.getClass().getSimpleName());
             }
             return null;
         }
@@ -527,7 +525,7 @@ public class JwtUtils {
             Claims claims = getUnsignedClaims(token);
             return (String) claims.get(ZekaClaims.CLIENT_TYPE);
         } catch (Exception e) {
-            log.error(ERROR_MESSAGE, e.getMessage(), token);
+            log.error(ERROR_MESSAGE, e.getClass().getSimpleName());
         }
         return null;
     }
@@ -569,7 +567,7 @@ public class JwtUtils {
             return MAPPER.convertValue(scope, new TypeReference<List<String>>() {
             });
         } catch (Exception e) {
-            log.error(ERROR_MESSAGE, e.getMessage(), token);
+            log.error(ERROR_MESSAGE, e.getClass().getSimpleName());
         }
         return null;
     }
@@ -609,7 +607,7 @@ public class JwtUtils {
             long exp = ((Number) claims.get(ZekaClaims.EXP)).longValue();
             return new Date(exp * 1000L);
         } catch (Exception e) {
-            log.error(ERROR_MESSAGE, e.getMessage(), token);
+            log.error(ERROR_MESSAGE, e.getClass().getSimpleName());
         }
         return null;
     }
@@ -647,7 +645,7 @@ public class JwtUtils {
             Claims claims = getUnsignedClaims(token);
             return (String) claims.get(ZekaClaims.JTI);
         } catch (Exception e) {
-            log.error(ERROR_MESSAGE, e.getMessage(), token);
+            log.error(ERROR_MESSAGE, e.getClass().getSimpleName());
         }
         return null;
     }
