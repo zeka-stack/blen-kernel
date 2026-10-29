@@ -44,6 +44,28 @@ Result<String> result = R.build(2000, "成功", "数据");
 - **ReflectionUtils**: 反射工具
 - **CollectionUtils**: 集合操作工具
 
+#### 雪花 ID 的节点配置
+
+`SnowflakeBuilder.builder()` 要求在首次调用前同时设置以下 JVM 系统属性，两个值均为 `0..31`：
+
+```bash
+java -Dzeka-stack.snowflake.worker-id=1 \
+     -Dzeka-stack.snowflake.data-center-id=2 \
+     -jar application.jar
+```
+
+未配置、空白、非整数或越界配置会在默认节点首次初始化时失败，不再按 IP/主机名取模推导。
+这里读取的是 JVM 系统属性，单独写入 `application.yml` 不会生效。默认节点初始化后固定，变更配置需要重启；
+首次初始化失败会表现为 `ExceptionInInitializerError`，其 cause 包含具体配置项名称。
+
+使用 `SnowflakeBuilder.builder(workerId, regionId)` 显式传参的调用不依赖这些系统属性。
+同一进程内，相同节点组合共用生成器及序列；部署方必须为并发实例分配不同的 `(workerId, dataCenterId)`，
+包括调用无参 API 的 `blen-kernel-notify` 消息 ID 生成路径。本组件不提供跨进程节点注册或冲突检测。
+
+进程内沿用当前 Hutool 的时钟回拨策略，超过容忍范围会拒绝生成。正常重启可以沿用配置的节点号，
+但序列和上次时间戳不会跨进程持久化，因此不能承诺“相同节点重启叠加时钟回拨”时仍无重复；
+这类部署需结合节点协调、时钟管理或其他 ID 服务单独验收。
+
 ### 4. 上下文管理
 
 - **Trace**: 链路追踪上下文
