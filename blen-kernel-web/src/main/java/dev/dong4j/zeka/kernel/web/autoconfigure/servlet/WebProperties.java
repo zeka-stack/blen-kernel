@@ -3,6 +3,7 @@ package dev.dong4j.zeka.kernel.web.autoconfigure.servlet;
 import dev.dong4j.zeka.kernel.common.constant.ConfigKey;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.util.unit.DataSize;
 
 /**
  * Web相关配置属性类，管理Web层的各种配置参数
@@ -23,9 +24,24 @@ public class WebProperties {
 
     /** 启用全局缓存过滤器 */
     private boolean enableGlobalCacheFilter = Boolean.TRUE;
+    /** 请求体缓存上限，默认 1 MiB，超限返回 HTTP 413。 */
+    private DataSize maxCachedBodySize = DataSize.ofMegabytes(1);
     /** 启用过滤器异常处理器 */
     private boolean enableExceptionFilter = Boolean.TRUE;
     /** 不需要缓存request的URL正则表达式 */
     private String ignoreCacheRequestUrl;
+
+    /**
+     * 配置绑定时拒绝无界或无法由 Java 字节数组表示的缓存容量。
+     *
+     * @param maxCachedBodySize 请求体缓存上限
+     */
+    public void setMaxCachedBodySize(DataSize maxCachedBodySize) {
+        if (maxCachedBodySize == null || maxCachedBodySize.toBytes() <= 0
+            || maxCachedBodySize.toBytes() >= Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("zeka-stack.web.max-cached-body-size must be between 1 and 2147483646 bytes");
+        }
+        this.maxCachedBodySize = maxCachedBodySize;
+    }
 
 }

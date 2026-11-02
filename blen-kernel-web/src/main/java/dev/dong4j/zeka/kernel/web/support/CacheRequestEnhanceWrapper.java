@@ -2,7 +2,6 @@ package dev.dong4j.zeka.kernel.web.support;
 
 import com.google.common.collect.Maps;
 import dev.dong4j.zeka.kernel.common.util.Charsets;
-import dev.dong4j.zeka.kernel.common.util.IoUtils;
 import dev.dong4j.zeka.kernel.common.util.WebUtils;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.ServletRequest;
@@ -11,6 +10,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.UnsupportedEncodingException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.Enumeration;
@@ -20,7 +20,6 @@ import java.util.Map;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
-import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.Contract;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -49,16 +48,14 @@ import org.springframework.web.util.ContentCachingRequestWrapper;
  * @date 2019.11.27 22:31
  * @since 1.0.0
  */
-@Slf4j
 @EqualsAndHashCode(callSuper = true)
 public class CacheRequestEnhanceWrapper extends HttpServletRequestWrapper {
+    /** 手动创建包装器时也采用 1 MiB 上限。 */
+    public static final int DEFAULT_MAX_CACHED_BODY_SIZE = 1024 * 1024;
     /** 保存 io stream */
     @Getter
     @Setter
     protected byte[] body;
-    /** Body string */
-    @Getter
-    protected String bodyString;
     /** Content type */
     protected String contentType;
     /** Header map */
@@ -76,7 +73,23 @@ public class CacheRequestEnhanceWrapper extends HttpServletRequestWrapper {
      * @since 1.0.0
      */
     public CacheRequestEnhanceWrapper(ContentCachingRequestWrapper request) {
+        this(request, DEFAULT_MAX_CACHED_BODY_SIZE);
+    }
+
+    /**
+     * 有界读取正文；未知 Content-Length 也只探测到上限后的一个字节。
+     *
+     * @param request 底层缓存请求，过滤器同时限制其缓存容量
+     * @param maxCachedBodySize 最大正文缓存字节数
+     */
+    public CacheRequestEnhanceWrapper(ContentCachingRequestWrapper request, int maxCachedBodySize) {
         super(request);
+        if (maxCachedBodySize <= 0 || maxCachedBodySize == Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("zeka-stack.web.max-cached-body-size must be between 1 and 2147483646 bytes");
+        }
+        if (request.getContentLengthLong() > maxCachedBodySize) {
+            throw new BodyTooLargeException();
+        }
         try {
             request.setCharacterEncoding(Charsets.UTF_8.name());
         } catch (UnsupportedEncodingException ignore) {
@@ -85,17 +98,32 @@ public class CacheRequestEnhanceWrapper extends HttpServletRequestWrapper {
         this.cachingRequestWrapper = request;
         this.params.putAll(request.getParameterMap());
 
-        if (request.getContentAsByteArray().length == 0) {
+        byte[] cached = request.getContentAsByteArray();
+        if (cached.length == 0) {
             try (ServletInputStream inputStream = request.getInputStream()) {
-                this.body = IoUtils.toByteArray(inputStream);
+                this.body = inputStream.readNBytes(maxCachedBodySize + 1);
             } catch (IOException e) {
-                log.error("读取 inputStream 错误", e);
+                throw new UncheckedIOException("Cannot read request body", e);
             }
         } else {
-            this.body = request.getContentAsByteArray();
+            this.body = cached;
         }
+        if (this.body.length > maxCachedBodySize) {
+            throw new BodyTooLargeException();
+        }
+    }
 
-        this.bodyString = new String(this.body, StandardCharsets.UTF_8);
+    /** 按需解码，避免在请求生命周期内同时保留正文及其字符串副本。 */
+    public String getBodyString() {
+        return new String(this.body, StandardCharsets.UTF_8);
+    }
+
+    /** 超限必须由入口过滤器直接转换为 413，不能把截断正文传给业务。 */
+    public static class BodyTooLargeException extends RuntimeException {
+        /** 错误信息不包含请求正文。 */
+        public BodyTooLargeException() {
+            super("Request body exceeds cache limit");
+        }
     }
 
     /**
@@ -106,7 +134,7 @@ public class CacheRequestEnhanceWrapper extends HttpServletRequestWrapper {
      */
     @Override
     public BufferedReader getReader() {
-        return new BufferedReader(new InputStreamReader(this.getInputStream()));
+        return new BufferedReader(new InputStreamReader(this.getInputStream(), StandardCharsets.UTF_8));
     }
 
     /**

@@ -11,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.web.util.ContentCachingRequestWrapper;
 import org.springframework.web.util.ContentCachingResponseWrapper;
+import org.springframework.http.MediaType;
 
 /**
  * <p>Description: request 缓存过滤器, 优先级最高 </p>
@@ -23,6 +24,8 @@ import org.springframework.web.util.ContentCachingResponseWrapper;
  */
 @Slf4j
 public class ServletGlobalCacheFilter extends AbstractSkipFilter {
+    /** 每个请求最多缓存的正文字节数。 */
+    private final int maxCachedBodySize;
 
     /**
      * Servlet global cache filter
@@ -31,7 +34,21 @@ public class ServletGlobalCacheFilter extends AbstractSkipFilter {
      * @since 1.0.0
      */
     public ServletGlobalCacheFilter(String skipUrl) {
+        this(skipUrl, CacheRequestEnhanceWrapper.DEFAULT_MAX_CACHED_BODY_SIZE);
+    }
+
+    /**
+     * 配置正文缓存容量，保留原有排除路径机制。
+     *
+     * @param skipUrl 不缓存的路径
+     * @param maxCachedBodySize 最大正文字节数
+     */
+    public ServletGlobalCacheFilter(String skipUrl, int maxCachedBodySize) {
         super(skipUrl);
+        if (maxCachedBodySize <= 0 || maxCachedBodySize == Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("zeka-stack.web.max-cached-body-size must be between 1 and 2147483646 bytes");
+        }
+        this.maxCachedBodySize = maxCachedBodySize;
     }
 
     /**
@@ -48,13 +65,30 @@ public class ServletGlobalCacheFilter extends AbstractSkipFilter {
     public void doFilterInternal(@NotNull HttpServletRequest request,
                                  @NotNull HttpServletResponse response,
                                  @NotNull FilterChain chain) throws ServletException, IOException {
+        String contentType = request.getContentType();
+        // 文件上传和表单由容器解析，提前读取会破坏 multipart/参数绑定并复制大文件。
+        if (contentType != null && (contentType.regionMatches(true, 0, "multipart/", 0, 10)
+            || contentType.regionMatches(true, 0, MediaType.APPLICATION_FORM_URLENCODED_VALUE, 0,
+                MediaType.APPLICATION_FORM_URLENCODED_VALUE.length()))) {
+            chain.doFilter(request, response);
+            return;
+        }
         CacheRequestEnhanceWrapper cacheRequest;
         CacheResponseEnhanceWrapper cacheResponse;
         // 缓存 request, 解决二次读取问题
         if (request instanceof CacheRequestEnhanceWrapper) {
             cacheRequest = (CacheRequestEnhanceWrapper) request;
         } else {
-            cacheRequest = new CacheRequestEnhanceWrapper(new ContentCachingRequestWrapper(request));
+            try {
+                cacheRequest = new CacheRequestEnhanceWrapper(
+                    new ContentCachingRequestWrapper(request, this.maxCachedBodySize), this.maxCachedBodySize);
+            } catch (CacheRequestEnhanceWrapper.BodyTooLargeException e) {
+                // 不使用 sendError，避免容器再次分发后把 413 改写为通用业务异常。
+                response.setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+                response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                response.getWriter().write("{\"code\":413,\"message\":\"Request body exceeds cache limit\"}");
+                return;
+            }
         }
         // 缓存 response, 解决二次读取问题
         if (response instanceof CacheResponseEnhanceWrapper) {
