@@ -8,6 +8,7 @@ import dev.dong4j.zeka.kernel.common.util.Jsons;
 import dev.dong4j.zeka.kernel.web.exception.ServletGlobalExceptionHandler;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
+import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Map;
@@ -71,8 +72,16 @@ public class ServletErrorController extends BasicErrorController {
     @RequestMapping(produces = {MediaType.APPLICATION_JSON_VALUE})
     public ResponseEntity<Map<String, Object>> error(HttpServletRequest request) {
         final Exception exception = this.checkException(request);
-        final Result<?> result = servletGlobalExceptionHandler.handleError(exception, request);
-        return new ResponseEntity<>(Jsons.toMap(result, String.class, Object.class), HttpStatus.INTERNAL_SERVER_ERROR);
+        if (exception != null && this.servletGlobalExceptionHandler != null) {
+            final Result<?> result = this.servletGlobalExceptionHandler.handleError(exception, request);
+            return new ResponseEntity<>(Jsons.toMap(result, String.class, Object.class), HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+        if (exception != null) {
+            // 过滤器转发不一定带容器错误属性；没有可选 handler 时仍保留异常上下文。
+            request.setAttribute(RequestDispatcher.ERROR_EXCEPTION, exception);
+        }
+        // 标准 ERROR 分派由 Boot 读取 Jakarta 属性，保留原始 404/405/500 状态。
+        return super.error(request);
     }
 
     /**
@@ -85,13 +94,12 @@ public class ServletErrorController extends BasicErrorController {
      */
     @Override
     public ModelAndView errorHtml(HttpServletRequest request, @NotNull HttpServletResponse response) {
-        final Exception exception = this.checkException(request);
-        final Result<?> result = servletGlobalExceptionHandler.handleError(exception, request);
-        response.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
+        ResponseEntity<Map<String, Object>> result = this.error(request);
+        response.setStatus(result.getStatusCode().value());
         MappingJackson2JsonView view = new MappingJackson2JsonView();
         view.setObjectMapper(this.objectMapper);
         view.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        return new ModelAndView(view, Jsons.toMap(result, String.class, Object.class));
+        return new ModelAndView(view, result.getBody());
     }
 
     /**
@@ -105,10 +113,11 @@ public class ServletErrorController extends BasicErrorController {
         Exception exception = (Exception) request.getAttribute(BasicConstant.REQUEST_EXCEPTION_INFO_ATTR);
         if (exception instanceof LowestException lowestException) {
             throw lowestException;
-        } else {
-            log.error("Filter 异常兜底处理, 请在业务系统中处理自定义 Filter 异常", exception);
-            return exception;
         }
+        if (exception != null) {
+            log.error("Filter 异常兜底处理, 请在业务系统中处理自定义 Filter 异常", exception);
+        }
+        return exception;
     }
 
     /**
