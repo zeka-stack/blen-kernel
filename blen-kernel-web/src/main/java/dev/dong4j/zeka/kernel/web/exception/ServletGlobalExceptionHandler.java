@@ -79,7 +79,7 @@ public class ServletGlobalExceptionHandler extends GlobalExceptionHandler {
      * @return 响应实体
      */
     @ExceptionHandler(value = HttpRequestMethodNotSupportedException.class)
-    public Result<?> httpRequestMethodNotSupportedException(HttpServletRequest req, NumberFormatException e) {
+    public Result<?> httpRequestMethodNotSupportedException(HttpServletRequest req, HttpRequestMethodNotSupportedException e) {
         log.error("请求方式错误的异常：{}", e.getMessage());
         return result(e, req, "请求方式不对！请检查请求方式！");
     }
@@ -92,7 +92,7 @@ public class ServletGlobalExceptionHandler extends GlobalExceptionHandler {
      * @return 响应实体
      */
     @ExceptionHandler(value = ClassCastException.class)
-    public Result<?> classCastException(HttpServletRequest req, NumberFormatException e) {
+    public Result<?> classCastException(HttpServletRequest req, ClassCastException e) {
         log.error("类型转换异常", e);
         return result(e, req, "类型转换异常！请检查传参的数据类型！");
     }
