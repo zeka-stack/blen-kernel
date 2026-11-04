@@ -8,7 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.context.annotation.Bean;
 
 /**
@@ -16,6 +16,7 @@ import org.springframework.context.annotation.Bean;
  * <p>
  * 该自动配置类基于 Spring Boot 的自动配置机制，为系统提供文件变更监听和动态刷新功能
  * 支持自定义配置监控规则，提供灵活的扩展机制，可以根据业务需求进行定制化配置
+ * 通过名称排在 Launcher 刷新配置之后，使 runner 定义先于条件判定可见，避免内核反向依赖 Launcher。
  * <p>
  * 主要功能：
  * - 自动初始化配置文件监控器
@@ -32,7 +33,7 @@ import org.springframework.context.annotation.Bean;
  * @since 1.0.0
  */
 @Slf4j
-@AutoConfiguration
+@AutoConfiguration(afterName = "dev.dong4j.zeka.starter.launcher.autoconfigure.RefreshScopeAutoConfiguration")
 public class ConfigFileWatcherAutoConfiguration {
 
     /**
@@ -48,7 +49,7 @@ public class ConfigFileWatcherAutoConfiguration {
      */
     @SuppressWarnings("SpringJavaInjectionPointsAutowiringInspection")
     @Bean
-    @ConditionalOnMissingBean(ConfigFileWatcherRunner.class)
+    @ConditionalOnBean(ConfigFileWatcherRunner.class)
     public SmartInitializingSingleton configFileWatcherSmartInit(ConfigFileWatcherRunner runner,
                                                                  ObjectProvider<List<ConfigFileWatcherCustomizer>> customizersProvider) {
         return () -> {
