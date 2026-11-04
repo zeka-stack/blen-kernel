@@ -8,7 +8,6 @@ import dev.dong4j.zeka.kernel.common.constant.ConfigKey;
 import dev.dong4j.zeka.kernel.common.context.SpringContext;
 import dev.dong4j.zeka.kernel.common.context.Trace;
 import dev.dong4j.zeka.kernel.common.enums.ServletCodeEnum;
-import dev.dong4j.zeka.kernel.common.enums.ZekaEnv;
 import dev.dong4j.zeka.kernel.common.event.ExceptionEvent;
 import dev.dong4j.zeka.kernel.common.start.ZekaAutoConfiguration;
 import dev.dong4j.zeka.kernel.common.util.ConfigKit;
@@ -71,7 +70,7 @@ public class GlobalExceptionHandler implements ZekaAutoConfiguration {
      */
     @NotNull
     private Result<?> buildResult(LowestException e, @NotNull HttpServletRequest request) {
-        if (ZekaEnv.PROD.equals(ConfigKit.getEnv())) {
+        if (!ConfigKit.isErrorDetailsEnabled()) {
             return R.failed(e.getResultCode().getCode(), e.getMessage());
         }
 
@@ -125,8 +124,8 @@ public class GlobalExceptionHandler implements ZekaAutoConfiguration {
     }
 
     /**
-     * 如果是正式环境, 将服务器异常转换为对用户友好信息, 不暴露具体异常信息, 而是通过日志输出
-     * 非正式则输出正确异常信息
+     * 默认将服务器异常转换为公开错误信息，原始诊断保留在服务端日志。
+     * 只有显式开发环境和诊断开关同时满足时才附加内部详情。
      *
      * @param e       异常
      * @param request request
@@ -152,9 +151,9 @@ public class GlobalExceptionHandler implements ZekaAutoConfiguration {
     public Result<?> handleServletException(@NotNull Exception e, HttpServletRequest request) {
         log.warn(e.getMessage());
 
-        if (ConfigKit.isProd()) {
+        if (!ConfigKit.isErrorDetailsEnabled()) {
             log.error(e.getMessage(), e);
-            // 当为生产环境,不适合把具体的异常信息展示给用户,比如 404.
+            // 未显式开启开发诊断时，不向客户端返回内部异常详情。
             return R.failed(BaseCodes.SERVER_ERROR, BaseCodes.SERVER_ERROR.getMessage());
         }
 
@@ -330,8 +329,8 @@ public class GlobalExceptionHandler implements ZekaAutoConfiguration {
             message = BaseCodes.RPC_ERROR.getMessage();
         }
 
-        if (ConfigKit.isProd()) {
-            // 当为生产环境,不适合把具体的异常信息展示给用户,比如数据库异常信息.
+        if (!ConfigKit.isErrorDetailsEnabled()) {
+            // 未显式开启开发诊断时，不回显数据库等内部异常信息。
             return R.failed(BaseCodes.SERVER_ERROR, message);
         }
 
@@ -365,9 +364,9 @@ public class GlobalExceptionHandler implements ZekaAutoConfiguration {
      */
     public static @NotNull Result<?> result(@NotNull Exception e, HttpServletRequest req, String message) {
         final Result<?> failed = R.failed(BaseCodes.FAILURE, message);
-        if (ConfigKit.isProd()) {
+        if (!ConfigKit.isErrorDetailsEnabled()) {
             log.error(e.getMessage(), e);
-            // 当为生产环境,不适合把具体的异常信息展示给用户,比如 404.
+            // 未显式开启开发诊断时，仅保留调用方提供的公开错误消息。
             return failed;
         }
 

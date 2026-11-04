@@ -3,7 +3,6 @@ package dev.dong4j.zeka.kernel.common.exception;
 import dev.dong4j.zeka.kernel.common.context.Trace;
 import dev.dong4j.zeka.kernel.common.util.Exceptions;
 import dev.dong4j.zeka.kernel.common.util.StringPool;
-import dev.dong4j.zeka.kernel.common.util.WebUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.Serial;
 import java.io.Serializable;
@@ -63,10 +62,9 @@ public class ExceptionInfo implements Serializable {
     public ExceptionInfo create(String hyperlink, @NotNull Throwable throwable, @NotNull HttpServletRequest request) {
         ExceptionInfo exceptionEntity = new ExceptionInfo();
         exceptionEntity.setPath(request.getRequestURI());
-        exceptionEntity.setParams(WebUtils.getRequestParamString(request));
         exceptionEntity.setMethod(request.getMethod());
         exceptionEntity.setRemoteAddr(request.getRemoteAddr());
-        exceptionEntity.setHeaders(WebUtils.getHeader(request));
+        // 诊断对象可能进入 HTTP 响应，不复制可能携带口令或令牌的请求头和参数。
         exceptionEntity.setExceptionClass(throwable.getClass().getName());
         exceptionEntity.setTraceId(Trace.context().get());
         exceptionEntity.setErrorMessage(throwable.getMessage());

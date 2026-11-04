@@ -323,6 +323,29 @@ public class ConfigKit {
     }
 
     /**
+     * 当前应用是否显式允许 HTTP 错误诊断，未知环境和默认环境均不获得开发权限。
+     *
+     * @return 仅 local/dev 且显式开启 include-details 时为 true
+     */
+    public static boolean isErrorDetailsEnabled() {
+        ZekaEnv env = getEnv();
+        return (env == ZekaEnv.LOCAL || env == ZekaEnv.DEV)
+            && Boolean.parseBoolean(getProperty(ConfigKey.WEB_ERROR_INCLUDE_DETAILS));
+    }
+
+    /**
+     * 使用所属上下文判定诊断权限，自动配置不依赖全局 ConfigKit 的初始化顺序。
+     *
+     * @param environment 当前应用上下文的环境
+     * @return 仅显式开发环境及开关同时满足时为 true
+     */
+    public static boolean isErrorDetailsEnabled(Environment environment) {
+        ZekaEnv env = ZekaEnv.of(String.join(",", environment.getActiveProfiles()));
+        return (env == ZekaEnv.LOCAL || env == ZekaEnv.DEV)
+            && Boolean.parseBoolean(environment.getProperty(ConfigKey.WEB_ERROR_INCLUDE_DETAILS));
+    }
+
+    /**
      * 获取 environment
      *
      * @return the environment
@@ -333,40 +356,16 @@ public class ConfigKit {
     }
 
     /**
-     * 在未初始化 ConfigKit 之前, 可通过 environment 获取当前的 profile
+     * 读取 Spring 的完整激活列表，保留功能 profiles，不写回 JVM 全局属性。
      *
      * @param environment environment
      * @return the string
      * @since 1.0.0
      */
     public static String getProfile(@NotNull ConfigurableEnvironment environment) {
-        String profile = getProfile();
-        if (StringUtils.isNotBlank(profile) && !DEFAULT_PROFILE.equals(profile)) {
-            return profile;
-        }
-
-        // 获取配置文件中的环境变量
-        String activeProfile = environment.getProperty(ConfigKey.SpringConfigKey.PROFILE_ACTIVE, ZekaEnv.LOCAL.getName());
-        List<String> profiles = StringUtils.splitTrim(activeProfile, CharPool.COMMA);
-
-        // 预设的环境
-        List<String> presetProfiles = ZekaEnv.getEnvList();
-        // 交集
-        presetProfiles.retainAll(profiles);
-        // 当前使用
-        List<String> activeProfileList = new ArrayList<>(profiles);
-
-        if (activeProfileList.isEmpty()) {
-            // 默认 profile = local
-            profile = ZekaEnv.LOCAL.getName();
-            activeProfileList.add(profile);
-        } else if (activeProfileList.size() == 1) {
-            profile = activeProfileList.get(0);
-        } else {
-            // 同时存在多个环境时
-            throw new PropertiesException("不能同时使用多个环境配置: " + profiles);
-        }
-        System.setProperty(ConfigKey.SpringConfigKey.PROFILE_ACTIVE, profile);
+        String[] profiles = environment.getActiveProfiles();
+        String profile = profiles.length == 0 ? DEFAULT_PROFILE : String.join(",", profiles);
+        ZekaEnv.of(profile);
         return profile;
     }
 
@@ -377,6 +376,9 @@ public class ConfigKit {
      * @since 1.0.0
      */
     public static String getProfile() {
+        if (environment != null) {
+            return getProfile(environment);
+        }
         String profile = getProperty(ConfigKey.SpringConfigKey.PROFILE_ACTIVE);
         if (StringUtils.isBlank(profile)) {
             // 直接从配置文件中读取

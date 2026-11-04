@@ -29,6 +29,8 @@ public final class ConfigKey {
     public static final String WEB_ENABLE_GLOBAL_CACHE_FILTER = PREFIX + "web.enable-global-cache-filter";
     /** REST_ENABLE_EXCEPTION_FILTER */
     public static final String WEB_ENABLE_EXCEPTION_FILTER = PREFIX + "web.enable-exception-filter";
+    /** 错误响应诊断默认关闭，只有显式 local/dev 环境允许开启。 */
+    public static final String WEB_ERROR_INCLUDE_DETAILS = PREFIX + "web.error.include-details";
     /** REST_ENABLE_REQUEST_LOG */
     public static final String REST_ENABLE_REQUEST_LOG = PREFIX + "rest.enable-request-log";
     /** REST_ENABLE_GLOBAL_PARAMETER_FILTER */

@@ -1,6 +1,7 @@
 package dev.dong4j.zeka.kernel.common.enums;
 
 import dev.dong4j.zeka.kernel.common.constant.App;
+import dev.dong4j.zeka.kernel.common.exception.PropertiesException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -21,7 +22,7 @@ import lombok.Getter;
  * - 工具方法：提供环境转换和列表获取功能
  * <p>
  * 环境定义：
- * - <b>LOCAL</b>：本地开发环境，日志级别为DEBUG，开启所有调试信息
+ * - <b>LOCAL</b>：本地开发环境，日志级别为DEBUG，HTTP 诊断仍需显式开启
  * - <b>DEV</b>：开发环境，日志级别为DEBUG，用于开发阶段测试
  * - <b>TEST</b>：测试环境，日志级别为INFO，用于功能测试和集成测试
  * - <b>PREV</b>：预演环境（类似于Staging），日志级别为INFO，用于上线前的最后验证
@@ -56,7 +57,7 @@ import lombok.Getter;
  * - 环境名称应与Spring Boot的application-{profile}.yml配置文件保持一致
  * - 建议在不同环境下使用不同的配置参数和资源
  * - 生产环境下应关闭DEBUG级别日志以提高性能
- * - 环境转换方法of()会返回默认值 DEV，防止空指针异常
+ * - 未声明或未识别的环境返回 UNKNOWN，不能据此开启开发诊断
  *
  * @author dong4j
  * @version 1.0.0
@@ -76,7 +77,9 @@ public enum ZekaEnv {
     /** staging (预演环境) */
     PREV(App.ENV_PREV, "INFO"),
     /** prod (正式) */
-    PROD(App.ENV_PROD, "INFO");
+    PROD(App.ENV_PROD, "INFO"),
+    /** 未声明或未识别部署环境，采用保守的诊断默认值。 */
+    UNKNOWN("unknown", "INFO");
 
     /** 等级 */
     private final String name;
@@ -91,24 +94,37 @@ public enum ZekaEnv {
      */
     public static List<String> getEnvList() {
         return Arrays.stream(ZekaEnv.values())
+            .filter(env -> env != UNKNOWN)
             .map(ZekaEnv::getName)
             .collect(Collectors.toList());
     }
 
     /**
-     * 环境转换
+     * 从完整激活列表识别部署环境；功能 profile 不参与判断，production 是 prod 的别名。
      *
      * @param env the env
      * @return 环境 env
      * @since 1.0.0
      */
     public static ZekaEnv of(String env) {
-        ZekaEnv[] values = ZekaEnv.values();
-        for (ZekaEnv micaEnv : values) {
-            if (micaEnv.name.equals(env)) {
-                return micaEnv;
+        ZekaEnv result = UNKNOWN;
+        if (env == null) {
+            return result;
+        }
+        for (String profile : env.split(",")) {
+            String name = profile.trim();
+            if ("production".equals(name)) {
+                name = App.ENV_PROD;
+            }
+            for (ZekaEnv candidate : values()) {
+                if (candidate != UNKNOWN && candidate.name.equals(name)) {
+                    if (result != UNKNOWN && result != candidate) {
+                        throw new PropertiesException("不能同时使用多个部署环境: " + env);
+                    }
+                    result = candidate;
+                }
             }
         }
-        return ZekaEnv.DEV;
+        return result;
     }
 }

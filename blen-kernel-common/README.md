@@ -34,6 +34,14 @@ Result<String> result = R.build(2000, "成功", "数据");
 - **ExceptionInfo**: 异常信息封装
 - 支持生产环境异常信息脱敏
 
+内置 HTTP 异常详情默认关闭。只有显式激活 `local` 或 `dev`，并设置
+`zeka-stack.web.error.include-details=true` 时才返回开发诊断；生产、测试、预演、默认和未知环境均不能开启。
+诊断对象保留定位信息及 traceId，不再整包复制原始请求头或参数；业务错误码和公开业务消息保持原有契约。
+
+环境识别支持功能 profiles（如 `prod,mysql`）及 `production` 别名，不修改 Spring 激活列表或 JVM 属性。
+`ZekaEnv.of` 对未声明/未知部署环境返回新增的 `UNKNOWN`（日志级别 INFO），不同部署环境同时激活时明确报错。
+自定义异常组件可通过 `ConfigKit.isErrorDetailsEnabled(environment)` 共用此策略。
+
 ### 3. 工具类集合
 
 - **StringUtils**: 字符串处理工具
