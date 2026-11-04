@@ -1,6 +1,8 @@
 package dev.dong4j.zeka.kernel.web.autoconfigure.servlet;
 
 import dev.dong4j.zeka.kernel.common.constant.ConfigKey;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.unit.DataSize;
@@ -30,6 +32,19 @@ public class WebProperties {
     private boolean enableExceptionFilter = Boolean.TRUE;
     /** 不需要缓存request的URL正则表达式 */
     private String ignoreCacheRequestUrl;
+    /** 跨域仅按显式配置开启，不根据部署环境推导浏览器授权。 */
+    private Cors cors = new Cors();
+
+    /** Servlet CORS 配置；只有开启过滤器时才要求来源配置有效。 */
+    @Data
+    public static class Cors {
+        /** 默认不注册框架 CORS 过滤器，业务或网关可自行处理跨域。 */
+        private boolean enabled;
+        /** 浏览器来源白名单，匹配 scheme、host 与 port，不使用来源模式匹配。 */
+        private List<String> allowedOrigins = new ArrayList<>();
+        /** 只有显式开启且来源明确时，才授权浏览器携带凭据。 */
+        private boolean allowCredentials;
+    }
 
     /**
      * 配置绑定时拒绝无界或无法由 Java 字节数组表示的缓存容量。
