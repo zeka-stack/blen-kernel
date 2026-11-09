@@ -306,6 +306,7 @@ abstract class INetUtils {
      * Find first valid IP from local network card
      *
      * @return first valid local IP
+     * @throws IllegalStateException no active address satisfies the configured network rules
      * @since 1.0.0
      */
     @SuppressWarnings("all")
@@ -314,15 +315,19 @@ abstract class INetUtils {
             return localAddress;
         }
 
-        InetAddress localAddress = getLocalAddress0();
-        if (localAddress == null || LOCALHOST_VALUE.equals(localAddress.getHostAddress())) {
-            log.warn("多网卡下获取服务器 IP[127.0.0.1] 错误，使用备用方案重新获取, 可通过添加 -D 直接覆盖 zeka-stack.system.properties 配置");
-            InetUtils inetUtils = new InetUtils(new InetUtilsProperties());
-            localAddress = inetUtils.findFirstNonLoopbackAddress();
+        // 首选与回退路径共用同一份规则，显式偏好和忽略项不能被首次选址绕过。
+        try (InetUtils inetUtils = new InetUtils(new InetUtilsProperties())) {
+            InetAddress selected = getLocalAddress0(inetUtils);
+            if (selected == null || selected.isLoopbackAddress()) {
+                selected = inetUtils.findFirstNonLoopbackAddress();
+            }
+            if (selected == null || selected.isLoopbackAddress()) {
+                throw new IllegalStateException("无法找到可用的本机地址，请检查 preferredNetworks、ignoredInterfaces、"
+                    + "useOnlySiteLocalInterfaces 配置和网卡状态");
+            }
+            INetUtils.localAddress = selected;
+            return selected;
         }
-
-        INetUtils.localAddress = localAddress;
-        return localAddress;
     }
 
     /**
@@ -363,11 +368,12 @@ abstract class INetUtils {
      * 比较特殊的 255.255.255.255 属于广播地址
      * 除此之外的地址就是点对点的可用的公开 IPv4 地址
      *
+     * @param inetUtils shared network preference and interface rules
      * @return the local host lan address
      * @throws UnknownHostException If the LAN address of the machine cannot be found.
      * @since 1.0.0
      */
-    private static @Nullable InetAddress getLocalAddress0() {
+    private static @Nullable InetAddress getLocalAddress0(InetUtils inetUtils) {
         InetAddress localAddress = null;
 
         try {
@@ -381,6 +387,7 @@ abstract class INetUtils {
                     // 过滤掉 loopback 设备、虚拟网卡和不可用的网卡
                     NetworkInterface network = interfaces.nextElement();
                     if (network.isLoopback() || network.isVirtual() || !network.isUp()
+                        || inetUtils.ignoreInterface(network.getDisplayName())
                         // 如果是 mac 系统, 不使用 wifi
                         || (network.getDisplayName().equals("en1") && SystemUtils.IS_OS_MAC_OSX)) {
                         continue;
@@ -391,7 +398,7 @@ abstract class INetUtils {
                     while (addresses.hasMoreElements()) {
                         InetAddress inetAddress = addresses.nextElement();
                         // 使用局域网 ip
-                        if (inetAddress.isSiteLocalAddress()) {
+                        if (inetAddress.isSiteLocalAddress() && inetUtils.isPreferredAddress(inetAddress)) {
                             try {
                                 Optional<InetAddress> addressOp = toValidAddress(inetAddress);
                                 if (addressOp.isPresent()) {
@@ -884,12 +891,7 @@ abstract class INetUtils {
                 return result;
             }
 
-            try {
-                return InetAddress.getLocalHost();
-            } catch (UnknownHostException e) {
-                log.warn("Unable to retrieve localhost");
-            }
-
+            // 主机名解析结果未经过网卡规则筛选，不能在显式规则无匹配时绕过配置或返回回环地址。
             return null;
         }
 

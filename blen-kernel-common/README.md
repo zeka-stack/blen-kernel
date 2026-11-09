@@ -217,6 +217,18 @@ zeka.logcat.admin.url=http://logcat.server:5555/
 
 支持通过 `CoreBundle` 进行国际化消息管理。
 
+### 网络选址与显式配置
+
+默认不再优先 `192.168` 网段，部署在 10.x、172.x、192.168 网络中均可选择有效地址。多网卡的业务可继续显式配置：
+
+| 入口 | 配置 | 作用范围 |
+| --- | --- | --- |
+| Spring Cloud InetUtils | `spring.cloud.inetutils.preferred-networks`、`spring.cloud.inetutils.ignored-interfaces` | 业务 Spring 配置优先于 Launcher 默认值；默认忽略规则是 `veth.*`、`vnet.*`、`docker.*`，均为 Java 正则 |
+| `NetUtils.getLocalAddress()` / `getLocalHost()` | JVM `-DpreferredNetworks=10.`、`-DignoredInterfaces=docker.*,veth.*`，或系统属性资源中的同名键 | 既有 JVM 显式值优先，支持逗号分隔；preferredNetworks 支持地址前缀或 Java 正则，ignoredInterfaces 使用 Java 正则；默认只忽略 `docker.*` |
+| `NetUtils.getIpByConfig()` | JVM `-DZEKA_IP_TO_BIND=10.20.30.40` | 此 API 的显式返回值，优先于自动选址；不代表替其他 API 绑定监听地址 |
+
+Spring 配置和 NetUtils 的系统属性是原有的两套入口，本次不自动互相转换。保留 `useOnlySiteLocalInterfaces=true` 时优先按站点本地地址判定、忽略 preferredNetworks 的既有模式。NetUtils 的首选和回退路径现在都遵守当前模式的网络规则；没有匹配的可用地址时，抛出包含配置键名的 `IllegalStateException`，不会回落到不符合规则的主机名地址或 127.0.0.1。成功结果继续在进程内缓存，修改规则需在首次调用前完成或重启进程；固定自动选址结果的应用应在升级前核对显式配置。
+
 ## 注意事项
 
 1. 该模块是基础依赖，其他模块都会依赖它

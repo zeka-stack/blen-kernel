@@ -1,6 +1,5 @@
 package dev.dong4j.zeka.kernel.common.start;
 
-import dev.dong4j.zeka.kernel.common.constant.ConfigKey;
 import dev.dong4j.zeka.kernel.common.plugin.PluginDescriptor;
 import dev.dong4j.zeka.kernel.common.util.ConfigKit;
 import dev.dong4j.zeka.kernel.common.util.Jsons;
@@ -50,11 +49,10 @@ public interface LauncherInitiation extends Ordered, PluginDescriptor {
                                  boolean isLocalLaunch) {
         this.before(appName);
         Map<String, Object> map = this.setDefaultProperties(env, appName, isLocalLaunch);
-        // 优先使用 192.168 网段, 避免后期因服务器存在多个网卡导致 ip 获取错误 todo-dong4j : (2025.10.10 00:43) []
-        map.putIfAbsent(ConfigKey.CloudConfigKey.INETUTILS_PREFERRED_NETWORKS, "192.168");
-        map.putIfAbsent("spring.cloud.inetutils.ignored-interfaces[0]", "veth*");
-        map.putIfAbsent("spring.cloud.inetutils.ignored-interfaces[1]", "vnet*");
-        map.putIfAbsent("spring.cloud.inetutils.ignored-interfaces[2]", "docker*");
+        // 不假定部署网段；网卡忽略项使用 Java 正则，业务显式默认值仍优先。
+        map.putIfAbsent("spring.cloud.inetutils.ignored-interfaces[0]", "veth.*");
+        map.putIfAbsent("spring.cloud.inetutils.ignored-interfaces[1]", "vnet.*");
+        map.putIfAbsent("spring.cloud.inetutils.ignored-interfaces[2]", "docker.*");
 
         if (ConfigKit.isDebugModel()) {
             LOG.debug("{} 组件默认配置:\n{}", this.getName(), Jsons.toJson(map, true));
