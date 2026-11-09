@@ -112,23 +112,26 @@ public class ServiceDiscovery {
 @Service
 public class DynamicCompiler {
 
-    private final JdkCompiler compiler = new JdkCompiler();
+    private final Compiler compiler = SPILoader.getExtensionLoader(Compiler.class).getExtension("jdk");
 
-    public Class<?> compile(String className, String sourceCode) {
-        return compiler.compile(className, sourceCode);
+    public Class<?> compile(String sourceCode) {
+        return compiler.compile(sourceCode, getClass().getClassLoader());
     }
 }
 ```
 
 ## 配置说明
 
-### SPI 配置
+### 内置资源与业务扩展
 
-```properties
-# SPI 配置
-blen.spi.enabled=true
-blen.spi.scan-packages=com.example.spi
-```
+`SPILoader` 按接口全限定名读取资源，区别于 JDK `ServiceLoader` 的 `META-INF/services` 格式。内置资源位于 `META-INF/spi/internal/`：
+
+- `dev.dong4j.zeka.kernel.spi.extension.ExtensionFactory`：`spi`、`spring` 与自适应工厂。
+- `dev.dong4j.zeka.kernel.spi.compiler.Compiler`：`jdk`、`javassist` 与自适应编译器，默认选择 `javassist`。
+
+业务继续在 `META-INF/spi/<业务接口全限定名>` 中按 `别名=实现类全限定名` 注册，实现类及接口无需放在框架包名下；接口标记 `@SPI`，可用 `@SPI("别名")` 指定默认值。现有 internal/spi/spiservices 读取入口及扩展别名保持不变。Spring Bean 扩展仍通过 SpringExtensionFactory 注册的业务上下文获取。
+
+运行编译要求 JDK 17，JDK 编译器的 source/target 与之对齐；Javassist 使用公开子类加载器定义动态类，以框架选择的加载器为父加载器，无需开放 java.lang 模块。动态类应通过可公开访问的接口交互，不依赖与父加载器中类共享运行时包的包级访问。缺失的扩展名称会明确抛出异常。
 
 ## 版本历史
 

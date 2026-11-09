@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javassist.CtClass;
+import javassist.Loader;
 
 /**
  * <p>Description: </p>
@@ -83,7 +84,8 @@ public class JavassistCompiler extends AbstractCompiler {
         // compile
         ClassLoader classLoader = SpiClassUtils.getCallerClassLoader(getClass());
         CtClass cls = builder.build(classLoader);
-        return cls.toClass(classLoader, JavassistCompiler.class.getProtectionDomain());
+        // 通过公开的子加载器入口定义类，避免 JDK 17 禁止反射访问 ClassLoader.defineClass。
+        return new Loader.Simple(classLoader).invokeDefineClass(cls);
     }
 
 }

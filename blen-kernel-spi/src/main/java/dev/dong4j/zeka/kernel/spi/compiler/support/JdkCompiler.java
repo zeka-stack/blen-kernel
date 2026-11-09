@@ -66,10 +66,11 @@ public class JdkCompiler extends AbstractCompiler {
      */
     public JdkCompiler() {
         options = new ArrayList<String>();
+        // 框架运行时为 JDK 17，旧的 Java 6 编译级别已被当前 javac 移除。
         options.add("-source");
-        options.add("1.6");
+        options.add("17");
         options.add("-target");
-        options.add("1.6");
+        options.add("17");
         StandardJavaFileManager manager = compiler.getStandardFileManager(diagnosticCollector, null, null);
         final ClassLoader loader = Thread.currentThread().getContextClassLoader();
         if (loader instanceof URLClassLoader
